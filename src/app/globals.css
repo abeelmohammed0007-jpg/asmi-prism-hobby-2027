@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif-cert: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+}
+
+/* Local Neulis font faces (optional local TTF files in public/fonts/) */
+@font-face {
+  font-family: "Neulis";
+  src: url("/fonts/Neulis-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Neulis";
+  src: url("/fonts/Neulis-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Base certificate font utilities */
+.font-neulis {
+  font-family: "Neulis", "Neulis Sans", "Neulis Alt", var(--font-quicksand), sans-serif;
+}
+
+.cert-font-quicksand {
+  font-family: var(--font-quicksand), "Quicksand", sans-serif;
+}
+
+.cert-font-playfair {
+  font-family: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+}
+
+.cert-font-georgia {
+  font-family: Georgia, "Times New Roman", Cambria, serif;
+}
+
+.cert-font-times {
+  font-family: "Times New Roman", Times, Georgia, serif;
+}
+
+/* Smooth range sliders for calibration panel */
+input[type="range"] {
+  accent-color: #4f46e5;
+}
+
+/* Print-only containers hidden on screen */
+.print-only-container {
+  display: none;
+}
+
+/* Default strict A4 landscape page setup */
+@page {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Hide all interactive UI chrome during printing */
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Strict A4 Landscape Certificate Print Pages */
+  .certificate-print-batch {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 297mm !important;
+  }
+
+  .certificate-print-page {
+    position: relative !important;
+    width: 297mm !important;
+    height: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .certificate-print-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .cert-guide-image,
+  .cert-screen-only {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+  }
+
+  /* Merit List Summary Report Print */
+  .merit-report-print-root {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .merit-report-group {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* Test alignment frame is ONLY visible when printing test page */
+  .test-alignment-only {
+    display: block !important;
+  }
+}
