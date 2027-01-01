@@ -35,6 +35,18 @@ import {
   saveParticipants,
   saveTemplates,
 } from "@/lib/storage";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import {
+  clearAllParticipantsRemote,
+  deleteParticipantsRemote,
+  fetchRemoteSnapshot,
+  normalizeCalibrationValue,
+  normalizeParticipantData,
+  normalizeTemplatesValue,
+  upsertParticipantsRemote,
+  upsertSettingRemote,
+  type SyncStatus,
+} from "@/lib/supabase-sync";
 import type {
   ActiveTab,
   Category,
@@ -91,44 +103,245 @@ export function PrismApp() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jsonRestoreInputRef = useRef<HTMLInputElement>(null);
 
+  // Supabase Realtime Sync state & echo-guard refs
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(
+    isSupabaseConfigured ? "connecting" : "local"
+  );
+  const remoteReadyRef = useRef(false);
+  const markSyncTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+  const calSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tplSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastRemoteCalJsonRef = useRef<string>("");
+  const lastRemoteTplJsonRef = useRef<string>("");
+  const participantsRef = useRef<Participant[]>([]);
+
+  useEffect(() => {
+    participantsRef.current = participants;
+  }, [participants]);
+
   const showToast = (message: string) => {
     setToast(message);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToast(null), 3500);
   };
 
-  // Load persisted data from localStorage on mount
+  // Load persisted data from localStorage immediately, then sync & subscribe to Supabase
   useEffect(() => {
     const stored = loadParticipants();
+    const localCal = loadCalibration();
+    const localTpl = loadTemplates();
+
     if (stored === null) {
-      // First run: seed rich sample dataset so app works immediately
+      // First run: seed rich sample dataset locally when offline/empty
       setParticipants(SAMPLE_PARTICIPANTS);
       saveParticipants(SAMPLE_PARTICIPANTS);
     } else {
       setParticipants(stored);
     }
-    setCalibration(loadCalibration());
-    setTemplates(loadTemplates());
+    setCalibration(localCal);
+    setTemplates(localTpl);
     setGuideImageDataUrl(loadGuideImage());
+    lastRemoteCalJsonRef.current = JSON.stringify(localCal);
+    lastRemoteTplJsonRef.current = JSON.stringify(localTpl);
     setHydrated(true);
+
+    const client = getSupabaseClient();
+    if (!client) {
+      setSyncStatus("local");
+      return;
+    }
+
+    let cancelled = false;
+    setSyncStatus("connecting");
+
+    const initRemote = async () => {
+      const snapshot = await fetchRemoteSnapshot();
+      if (cancelled) return;
+
+      if (snapshot.ok) {
+        remoteReadyRef.current = true;
+
+        // If Supabase has participants, treat remote as authoritative
+        if (snapshot.participants.length > 0) {
+          setParticipants(snapshot.participants);
+        }
+
+        if (snapshot.calibration) {
+          lastRemoteCalJsonRef.current = JSON.stringify(snapshot.calibration);
+          setCalibration(snapshot.calibration);
+        }
+
+        if (snapshot.templates) {
+          lastRemoteTplJsonRef.current = JSON.stringify(snapshot.templates);
+          setTemplates(snapshot.templates);
+        }
+      } else {
+        setSyncStatus("local");
+      }
+    };
+
+    void initRemote();
+
+    // Realtime subscription across both tables
+    const channel = client
+      .channel("asmi-prism-2027-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "participants" },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const oldId = String(
+              (payload.old as Record<string, unknown> | null)?.id ?? ""
+            );
+            if (!oldId) return;
+            setParticipants((prev) =>
+              prev.some((p) => p.id === oldId)
+                ? prev.filter((p) => p.id !== oldId)
+                : prev
+            );
+            return;
+          }
+
+          const newRow = payload.new as Record<string, unknown> | null;
+          if (!newRow) return;
+          const incoming = normalizeParticipantData(
+            newRow.data,
+            newRow.id ? String(newRow.id) : undefined
+          );
+          if (!incoming || !incoming.name) return;
+
+          setParticipants((prev) => {
+            const idx = prev.findIndex((p) => p.id === incoming.id);
+            if (idx === -1) {
+              return [incoming, ...prev];
+            }
+            const existing = prev[idx];
+            if (
+              existing.updatedAt === incoming.updatedAt &&
+              existing.marks === incoming.marks &&
+              existing.name === incoming.name &&
+              existing.chestNumber === incoming.chestNumber &&
+              existing.institution === incoming.institution &&
+              existing.unitNumber === incoming.unitNumber &&
+              existing.category === incoming.category &&
+              existing.competition === incoming.competition &&
+              existing.hobbyArea === incoming.hobbyArea
+            ) {
+              return prev;
+            }
+            const next = [...prev];
+            next[idx] = incoming;
+            return next;
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "app_settings" },
+        (payload) => {
+          if (payload.eventType === "DELETE") return;
+          const newRow = payload.new as Record<string, unknown> | null;
+          if (!newRow) return;
+          if (newRow.key === "calibration") {
+            const incoming = normalizeCalibrationValue(newRow.value);
+            if (incoming) {
+              const json = JSON.stringify(incoming);
+              if (json !== lastRemoteCalJsonRef.current) {
+                lastRemoteCalJsonRef.current = json;
+                setCalibration(incoming);
+              }
+            }
+          } else if (newRow.key === "templates") {
+            const incoming = normalizeTemplatesValue(newRow.value);
+            if (incoming) {
+              const json = JSON.stringify(incoming);
+              if (json !== lastRemoteTplJsonRef.current) {
+                lastRemoteTplJsonRef.current = json;
+                setTemplates(incoming);
+              }
+            }
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (cancelled) return;
+        if (status === "SUBSCRIBED") {
+          setSyncStatus("live");
+          remoteReadyRef.current = true;
+        } else if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          setSyncStatus("local");
+        }
+      });
+
+    const handleOnline = () => {
+      void initRemote();
+    };
+    const handleOffline = () => {
+      setSyncStatus("local");
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    const markTimers = markSyncTimersRef.current;
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      for (const t of markTimers.values()) clearTimeout(t);
+      markTimers.clear();
+      if (calSyncTimerRef.current) clearTimeout(calSyncTimerRef.current);
+      if (tplSyncTimerRef.current) clearTimeout(tplSyncTimerRef.current);
+      void client.removeChannel(channel);
+    };
   }, []);
 
-  // Auto-save participants
+  // Auto-save participants to localStorage cache
   useEffect(() => {
     if (!hydrated) return;
     saveParticipants(participants);
   }, [participants, hydrated]);
 
-  // Auto-save calibration settings
+  // Auto-save calibration settings locally + debounced Supabase sync
   useEffect(() => {
     if (!hydrated) return;
     saveCalibration(calibration);
+    if (!isSupabaseConfigured || !remoteReadyRef.current) return;
+
+    const json = JSON.stringify(calibration);
+    if (json === lastRemoteCalJsonRef.current) return;
+
+    if (calSyncTimerRef.current) clearTimeout(calSyncTimerRef.current);
+    calSyncTimerRef.current = setTimeout(() => {
+      lastRemoteCalJsonRef.current = json;
+      void upsertSettingRemote("calibration", calibration).then((ok) => {
+        if (!ok) setSyncStatus("local");
+      });
+    }, 250);
   }, [calibration, hydrated]);
 
-  // Auto-save certificate matter templates
+  // Auto-save certificate matter templates locally + debounced Supabase sync
   useEffect(() => {
     if (!hydrated) return;
     saveTemplates(templates);
+    if (!isSupabaseConfigured || !remoteReadyRef.current) return;
+
+    const json = JSON.stringify(templates);
+    if (json === lastRemoteTplJsonRef.current) return;
+
+    if (tplSyncTimerRef.current) clearTimeout(tplSyncTimerRef.current);
+    tplSyncTimerRef.current = setTimeout(() => {
+      lastRemoteTplJsonRef.current = json;
+      void upsertSettingRemote("templates", templates).then((ok) => {
+        if (!ok) setSyncStatus("local");
+      });
+    }, 250);
   }, [templates, hydrated]);
 
   // Clear printMode when browser finishes print dialog
@@ -167,18 +380,24 @@ export function PrismApp() {
     });
   };
 
-  // CRUD handlers
+  // CRUD handlers (update local state immediately + sync to Supabase)
   const handleSaveParticipant = (
     data: Omit<Participant, "id" | "createdAt" | "updatedAt">,
     editId?: string
   ) => {
     const now = Date.now();
     if (editId) {
+      const existing = participantsRef.current.find((p) => p.id === editId);
+      const updated: Participant = {
+        id: editId,
+        createdAt: existing?.createdAt ?? now,
+        ...data,
+        updatedAt: now,
+      };
       setParticipants((prev) =>
-        prev.map((p) =>
-          p.id === editId ? { ...p, ...data, updatedAt: now } : p
-        )
+        prev.map((p) => (p.id === editId ? updated : p))
       );
+      void upsertParticipantsRemote([updated]);
       showToast(`Updated ${data.name}`);
     } else {
       const next: Participant = {
@@ -188,6 +407,7 @@ export function PrismApp() {
         updatedAt: now,
       };
       setParticipants((prev) => [next, ...prev]);
+      void upsertParticipantsRemote([next]);
       showToast(`Added ${data.name} (${data.category})`);
     }
   };
@@ -197,18 +417,42 @@ export function PrismApp() {
       `Delete "${participant.name}" (${participant.category})? Ranks will automatically recalculate.`
     );
     if (!ok) return;
+    const pendingTimer = markSyncTimersRef.current.get(participant.id);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      markSyncTimersRef.current.delete(participant.id);
+    }
     setParticipants((prev) => prev.filter((p) => p.id !== participant.id));
     if (selectedWinnerId === participant.id) setSelectedWinnerId(null);
+    void deleteParticipantsRemote([participant.id]);
     showToast(`Deleted ${participant.name}`);
   };
 
   const handleInlineMarkChange = (id: string, nextMark: number | null) => {
     const now = Date.now();
+    let updatedRecord: Participant | null = null;
     setParticipants((prev) =>
-      prev.map((p) =>
-        p.id === id ? { ...p, marks: nextMark, updatedAt: now } : p
-      )
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        updatedRecord = { ...p, marks: nextMark, updatedAt: now };
+        return updatedRecord;
+      })
     );
+
+    // Light per-row debounce keeps typing snappy while syncing live to Supabase
+    const existingTimer = markSyncTimersRef.current.get(id);
+    if (existingTimer) clearTimeout(existingTimer);
+    const timer = setTimeout(() => {
+      markSyncTimersRef.current.delete(id);
+      const latest =
+        updatedRecord ?? participantsRef.current.find((p) => p.id === id);
+      if (latest) {
+        void upsertParticipantsRemote([latest]).then((ok) => {
+          if (isSupabaseConfigured && !ok) setSyncStatus("local");
+        });
+      }
+    }, 180);
+    markSyncTimersRef.current.set(id, timer);
   };
 
   const handleImport = (
@@ -219,12 +463,22 @@ export function PrismApp() {
   ) => {
     if (mode === "replace-categories") {
       const replaceSet = new Set(categoriesToReplace);
+      const idsToDelete = participantsRef.current
+        .filter((p) => replaceSet.has(p.category))
+        .map((p) => p.id);
       setParticipants((prev) => [
         ...prev.filter((p) => !replaceSet.has(p.category)),
         ...imported,
       ]);
+      void (async () => {
+        if (idsToDelete.length > 0) {
+          await deleteParticipantsRemote(idsToDelete);
+        }
+        await upsertParticipantsRemote(imported);
+      })();
     } else {
       setParticipants((prev) => [...prev, ...imported]);
+      void upsertParticipantsRemote(imported);
     }
     showToast(summaryMessage);
   };
@@ -262,6 +516,10 @@ export function PrismApp() {
     try {
       const text = await file.text();
       const restored = parseJsonBackup(text);
+      const oldIds = participantsRef.current.map((p) => p.id);
+      const nextIds = new Set(restored.participants.map((p) => p.id));
+      const removedIds = oldIds.filter((id) => !nextIds.has(id));
+
       setParticipants(restored.participants);
       if (restored.calibration) {
         setCalibration(restored.calibration);
@@ -269,6 +527,12 @@ export function PrismApp() {
       if (restored.templates) {
         setTemplates(restored.templates);
       }
+      void (async () => {
+        if (removedIds.length > 0) {
+          await deleteParticipantsRemote(removedIds);
+        }
+        await upsertParticipantsRemote(restored.participants);
+      })();
       showToast(
         `Restored ${restored.participants.length} participants from JSON backup.`
       );
@@ -286,7 +550,17 @@ export function PrismApp() {
       "Load sample demo dataset? This will replace the current participants list."
     );
     if (!ok) return;
+    const oldIds = participantsRef.current.map((p) => p.id);
+    const sampleIds = new Set(SAMPLE_PARTICIPANTS.map((p) => p.id));
+    const removedIds = oldIds.filter((id) => !sampleIds.has(id));
+
     setParticipants(SAMPLE_PARTICIPANTS);
+    void (async () => {
+      if (removedIds.length > 0) {
+        await deleteParticipantsRemote(removedIds);
+      }
+      await upsertParticipantsRemote(SAMPLE_PARTICIPANTS);
+    })();
     showToast("Sample demo dataset loaded.");
     setDataMenuOpen(false);
   };
@@ -296,8 +570,10 @@ export function PrismApp() {
       "Clear ALL participants and marks? (Calibration settings will be kept.)"
     );
     if (!ok) return;
+    const oldIds = participantsRef.current.map((p) => p.id);
     setParticipants([]);
     setSelectedWinnerId(null);
+    void clearAllParticipantsRemote(oldIds);
     showToast("All participants cleared.");
     setDataMenuOpen(false);
   };
@@ -341,8 +617,40 @@ export function PrismApp() {
                 </div>
               </div>
 
-              {/* Backup / Data Menu */}
+              {/* Sync Status Badge + Backup / Data Menu */}
               <div className="flex items-center gap-2">
+                <span
+                  title={
+                    syncStatus === "live"
+                      ? "Connected to Supabase Realtime — changes sync automatically across all open computers."
+                      : syncStatus === "connecting"
+                        ? "Connecting to Supabase Realtime..."
+                        : "Running offline or without Supabase connection — changes are saved in localStorage."
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
+                    syncStatus === "live"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : syncStatus === "connecting"
+                        ? "border-sky-200 bg-sky-50 text-sky-700"
+                        : "border-slate-200 bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      syncStatus === "live"
+                        ? "bg-emerald-500"
+                        : syncStatus === "connecting"
+                          ? "bg-sky-500 animate-pulse"
+                          : "bg-slate-400"
+                    }`}
+                  />
+                  {syncStatus === "live"
+                    ? "Live Synced"
+                    : syncStatus === "connecting"
+                      ? "Connecting…"
+                      : "Local Only"}
+                </span>
+
                 <input
                   ref={jsonRestoreInputRef}
                   type="file"
