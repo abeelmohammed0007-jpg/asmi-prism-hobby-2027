@@ -106,7 +106,9 @@ export function PrismApp() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(
     isSupabaseConfigured ? "connecting" : "local"
   );
+  const [syncError, setSyncError] = useState<string | null>(null);
   const remoteReadyRef = useRef(false);
+  const realtimeSubscribedRef = useRef(false);
   const markSyncTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map()
   );
@@ -161,6 +163,10 @@ export function PrismApp() {
 
       if (snapshot.ok) {
         remoteReadyRef.current = true;
+        setSyncError(null);
+        if (realtimeSubscribedRef.current) {
+          setSyncStatus("live");
+        }
 
         // If Supabase has participants, treat remote as authoritative
         if (snapshot.participants.length > 0) {
@@ -182,6 +188,8 @@ export function PrismApp() {
           setTemplates(snapshot.templates);
         }
       } else {
+        remoteReadyRef.current = false;
+        setSyncError(snapshot.error ?? "Supabase query failed");
         setSyncStatus("local");
       }
     };
@@ -269,16 +277,26 @@ export function PrismApp() {
           }
         }
       )
-      .subscribe((status) => {
+      .subscribe((status, err) => {
         if (cancelled) return;
         if (status === "SUBSCRIBED") {
-          setSyncStatus("live");
-          remoteReadyRef.current = true;
+          realtimeSubscribedRef.current = true;
+          if (remoteReadyRef.current) {
+            setSyncStatus("live");
+            setSyncError(null);
+          }
         } else if (
           status === "CHANNEL_ERROR" ||
           status === "TIMED_OUT" ||
           status === "CLOSED"
         ) {
+          realtimeSubscribedRef.current = false;
+          if (err) {
+            console.error(`[Supabase Sync] Realtime channel ${status}:`, err);
+            setSyncError(err.message || `Realtime ${status}`);
+          } else {
+            console.error(`[Supabase Sync] Realtime channel ${status}`);
+          }
           setSyncStatus("local");
         }
       });
@@ -324,9 +342,7 @@ export function PrismApp() {
     if (calSyncTimerRef.current) clearTimeout(calSyncTimerRef.current);
     calSyncTimerRef.current = setTimeout(() => {
       lastRemoteCalJsonRef.current = json;
-      void upsertSettingRemote("calibration", calibration).then((ok) => {
-        if (!ok) setSyncStatus("local");
-      });
+      void upsertSettingRemote("calibration", calibration);
     }, 250);
   }, [calibration, hydrated]);
 
@@ -342,9 +358,7 @@ export function PrismApp() {
     if (tplSyncTimerRef.current) clearTimeout(tplSyncTimerRef.current);
     tplSyncTimerRef.current = setTimeout(() => {
       lastRemoteTplJsonRef.current = json;
-      void upsertSettingRemote("templates", templates).then((ok) => {
-        if (!ok) setSyncStatus("local");
-      });
+      void upsertSettingRemote("templates", templates);
     }, 250);
   }, [templates, hydrated]);
 
@@ -632,7 +646,9 @@ export function PrismApp() {
                       ? "Connected to Supabase Realtime — changes sync automatically across all open computers."
                       : syncStatus === "connecting"
                         ? "Connecting to Supabase Realtime..."
-                        : "Running offline or without Supabase connection — changes are saved in localStorage."
+                        : syncError
+                          ? `Local Only — ${syncError} (check browser console for details)`
+                          : "Running offline or without Supabase connection — changes are saved in localStorage."
                   }
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                     syncStatus === "live"

@@ -13,6 +13,11 @@ let cachedClient: SupabaseClient | null = null;
  */
 export function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) {
+    if (typeof window !== "undefined") {
+      console.warn(
+        "[Supabase Sync] Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY. Running in Local Only mode."
+      );
+    }
     return null;
   }
   if (!cachedClient) {

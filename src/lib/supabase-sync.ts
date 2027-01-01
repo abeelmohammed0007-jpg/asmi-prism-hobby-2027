@@ -104,11 +104,16 @@ export async function fetchRemoteSnapshot(): Promise<RemoteSnapshot> {
     ]);
 
     if (participantsRes.error) {
+      console.error("[Supabase Sync] Failed to load participants:", participantsRes.error);
       return {
         ok: false,
         participants: [],
         error: participantsRes.error.message,
       };
+    }
+
+    if (settingsRes.error) {
+      console.error("[Supabase Sync] Failed to load app_settings:", settingsRes.error);
     }
 
     const participants: Participant[] = [];
@@ -142,6 +147,7 @@ export async function fetchRemoteSnapshot(): Promise<RemoteSnapshot> {
       templates,
     };
   } catch (err) {
+    console.error("[Supabase Sync] Unexpected error loading snapshot:", err);
     return {
       ok: false,
       participants: [],
@@ -165,10 +171,14 @@ export async function upsertParticipantsRemote(
       const { error } = await client
         .from("participants")
         .upsert(chunk, { onConflict: "id" });
-      if (error) return false;
+      if (error) {
+        console.error("[Supabase Sync] Failed to upsert participants:", error);
+        return false;
+      }
     }
     return true;
-  } catch {
+  } catch (err) {
+    console.error("[Supabase Sync] Unexpected error upserting participants:", err);
     return false;
   }
 }
@@ -181,10 +191,14 @@ export async function deleteParticipantsRemote(ids: string[]): Promise<boolean> 
     for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
       const chunk = ids.slice(i, i + CHUNK_SIZE);
       const { error } = await client.from("participants").delete().in("id", chunk);
-      if (error) return false;
+      if (error) {
+        console.error("[Supabase Sync] Failed to delete participants:", error);
+        return false;
+      }
     }
     return true;
-  } catch {
+  } catch (err) {
+    console.error("[Supabase Sync] Unexpected error deleting participants:", err);
     return false;
   }
 }
@@ -203,8 +217,13 @@ export async function clearAllParticipantsRemote(
       .from("participants")
       .delete()
       .neq("id", "__keep_none__");
-    return !error;
-  } catch {
+    if (error) {
+      console.error("[Supabase Sync] Failed to clear participants:", error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[Supabase Sync] Unexpected error clearing participants:", err);
     return false;
   }
 }
@@ -220,8 +239,13 @@ export async function upsertSettingRemote(
     const { error } = await client
       .from("app_settings")
       .upsert({ key, value }, { onConflict: "key" });
-    return !error;
-  } catch {
+    if (error) {
+      console.error(`[Supabase Sync] Failed to upsert app_settings("${key}"):`, error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[Supabase Sync] Unexpected error upserting app_settings("${key}"):`, err);
     return false;
   }
 }
