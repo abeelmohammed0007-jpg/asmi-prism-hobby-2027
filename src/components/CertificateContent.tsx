@@ -21,7 +21,35 @@ interface CertificateContentProps {
 }
 
 /**
- * Safely renders inline **bold** segments without using dangerouslySetInnerHTML.
+ * Replaces standard hyphens (-) with non-breaking hyphens (\u2011) so hyphenated
+ * tokens such as unit codes (PU-105) and chest numbers never split across lines.
+ */
+function toNonBreakingHyphens(text: string): string {
+  return text.replace(/-/g, "\u2011");
+}
+
+/**
+ * Wraps hyphenated tokens (unit codes like PU-105, chest numbers, etc.) in
+ * whitespace-nowrap spans so they always stay intact on one line.
+ */
+function wrapNoBreakTokens(text: string, keyPrefix: string): React.ReactNode[] {
+  const safeText = toNonBreakingHyphens(text);
+  const parts = safeText.split(/([A-Za-z0-9]+(?:\u2011[A-Za-z0-9]+)+)/g);
+  return parts.map((part, i) => {
+    if (part.includes("\u2011") && /^[A-Za-z0-9]+(?:\u2011[A-Za-z0-9]+)+$/.test(part)) {
+      return (
+        <span key={`${keyPrefix}-${i}`} className="whitespace-nowrap">
+          {part}
+        </span>
+      );
+    }
+    return <span key={`${keyPrefix}-${i}`}>{part}</span>;
+  });
+}
+
+/**
+ * Safely renders inline **bold** segments without using dangerouslySetInnerHTML,
+ * while preventing mid-word or hyphenated-token line breaks.
  */
 function renderBoldSegments(text: string): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*\n]+\*\*)/g);
@@ -29,11 +57,11 @@ function renderBoldSegments(text: string): React.ReactNode[] {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
         <strong key={idx} className="font-bold text-slate-950">
-          {part.slice(2, -2)}
+          {wrapNoBreakTokens(part.slice(2, -2), `b${idx}`)}
         </strong>
       );
     }
-    return <span key={idx}>{part}</span>;
+    return <span key={idx}>{wrapNoBreakTokens(part, `t${idx}`)}</span>;
   });
 }
 
@@ -166,6 +194,10 @@ export function CertificateContent({
           left: `${calibration.leftOffsetMm}mm`,
           width: `${calibration.widthMm}mm`,
           lineHeight: calibration.lineHeight,
+          wordBreak: "normal",
+          overflowWrap: "normal",
+          hyphens: "none",
+          WebkitHyphens: "none",
           ...(inlineFontFamily ? { fontFamily: inlineFontFamily } : {}),
         }}
       >
@@ -173,12 +205,18 @@ export function CertificateContent({
         {(() => {
           const activeTemplate = isChess ? templates.chess : templates.hobby;
           const placeholderValues: Record<string, string> = {
-            "{NAME}": participant.name.toUpperCase(),
-            "{INSTITUTION}": participant.institution.toUpperCase(),
-            "{UNIT}": participant.unitNumber.toUpperCase(),
-            "{POSITION}": positionLabel.toUpperCase(),
-            "{HOBBY_AREA}": (participant.hobbyArea || "").toUpperCase(),
-            "{CATEGORY}": participant.category.toUpperCase(),
+            "{NAME}": toNonBreakingHyphens(participant.name.toUpperCase()),
+            "{INSTITUTION}": toNonBreakingHyphens(
+              participant.institution.toUpperCase()
+            ),
+            "{UNIT}": toNonBreakingHyphens(participant.unitNumber.toUpperCase()),
+            "{POSITION}": toNonBreakingHyphens(positionLabel.toUpperCase()),
+            "{HOBBY_AREA}": toNonBreakingHyphens(
+              (participant.hobbyArea || "").toUpperCase()
+            ),
+            "{CATEGORY}": toNonBreakingHyphens(
+              participant.category.toUpperCase()
+            ),
           };
 
           const rawLines = activeTemplate.replace(/\r\n/g, "\n").split("\n");
@@ -221,6 +259,10 @@ export function CertificateContent({
                     lineHeight: lineHeightVal,
                     marginTop: 0,
                     marginBottom: 0,
+                    wordBreak: "normal",
+                    overflowWrap: "normal",
+                    hyphens: "none",
+                    WebkitHyphens: "none",
                   }}
                 >
                   {renderBoldSegments(resolved)}
