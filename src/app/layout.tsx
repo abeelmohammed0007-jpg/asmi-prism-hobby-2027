@@ -27,6 +27,11 @@ export const metadata: Metadata = {
   title: "ASMI Prism Hobby Challenge – 2027",
   description:
     "Event management, automatic dense-ranked merit list, and calibrated A4 landscape certificate print studio for ASMI Prism Hobby Challenge – 2027.",
+  icons: {
+    icon: "/prism-emblem.png",
+    shortcut: "/prism-emblem.png",
+    apple: "/prism-emblem.png",
+  },
 };
 
 export default function RootLayout({
