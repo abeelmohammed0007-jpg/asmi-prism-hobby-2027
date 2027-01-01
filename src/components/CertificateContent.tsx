@@ -193,6 +193,7 @@ export function CertificateContent({
           top: `${calibration.topOffsetMm}mm`,
           left: `${calibration.leftOffsetMm}mm`,
           width: `${calibration.widthMm}mm`,
+          fontSize: `${3.95 * scale}mm`,
           lineHeight: calibration.lineHeight,
           wordBreak: "normal",
           overflowWrap: "normal",
@@ -234,24 +235,26 @@ export function CertificateContent({
 
               const resolved = replacePlaceholders(trimmed, placeholderValues);
 
-              let fontSizeMm = 3.95 * scale;
+              let fontSizeValue: string = "1em";
               let extraClass = "text-slate-900";
               let lineHeightVal: number | undefined = calibration.lineHeight;
+              let textWrapVal: "pretty" | "nowrap" | undefined = "pretty";
 
               if (isNameLine) {
-                fontSizeMm = 7.4 * scale;
+                fontSizeValue = `${7.4 * scale}mm`;
                 extraClass = "font-bold text-slate-950 tracking-[0.03em]";
                 lineHeightVal = 1.2;
+                textWrapVal = undefined;
               } else if (isStandaloneIntro) {
-                fontSizeMm = 4.0 * scale;
+                fontSizeValue = `${4.0 * scale}mm`;
                 extraClass = "italic text-slate-800";
+                textWrapVal = undefined;
               } else if (isCongratsLine) {
-                // Keep the closing sentence cleanly on a single line inside the border box
-                const usableWidthMm = Math.max(80, calibration.widthMm - 6);
-                const maxSingleLineMm = usableWidthMm / Math.max(1, resolved.length * 0.54);
-                fontSizeMm = Math.max(2.6, Math.min(3.55 * scale, maxSingleLineMm));
+                // Render the closing sentence slightly smaller (0.88em) on one single line
+                fontSizeValue = "0.88em";
                 extraClass = "italic text-slate-800 whitespace-nowrap";
                 lineHeightVal = 1.35;
+                textWrapVal = "nowrap";
               }
 
               return (
@@ -259,8 +262,9 @@ export function CertificateContent({
                   key={idx}
                   className={`${extraClass} m-0`}
                   style={{
-                    fontSize: `${fontSizeMm}mm`,
+                    fontSize: fontSizeValue,
                     lineHeight: lineHeightVal,
+                    textWrap: textWrapVal,
                     marginTop: 0,
                     marginBottom: 0,
                     wordBreak: "normal",

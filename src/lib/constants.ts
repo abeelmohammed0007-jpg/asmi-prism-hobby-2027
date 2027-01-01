@@ -106,7 +106,7 @@ export const DEFAULT_CALIBRATION: PrintCalibration = {
   calibrationVersion: CALIBRATION_VERSION,
   topOffsetMm: 56,
   leftOffsetMm: 44,
-  widthMm: 196,
+  widthMm: 200,
   fontSizeScale: 100,
   lineHeight: 1.45,
   textAlign: "center",
