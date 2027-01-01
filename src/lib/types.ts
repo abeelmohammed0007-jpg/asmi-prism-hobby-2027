@@ -51,6 +51,7 @@ export type CertificateFontFamily =
 export type PositionLabelStyle = "place" | "prize" | "position" | "plain";
 
 export interface PrintCalibration {
+  calibrationVersion?: number;
   topOffsetMm: number;
   leftOffsetMm: number;
   widthMm: number;

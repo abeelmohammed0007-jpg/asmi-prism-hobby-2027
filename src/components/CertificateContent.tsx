@@ -158,7 +158,7 @@ export function CertificateContent({
       <div
         className={`${fontClass} ${alignClass} ${
           calibration.uppercaseFullText ? "uppercase" : ""
-        } absolute text-slate-950 ${
+        } absolute box-border pr-[4mm] text-slate-950 ${
           showTestFrame ? "outline-1 outline-dashed outline-indigo-500" : ""
         }`}
         style={{
@@ -183,64 +183,50 @@ export function CertificateContent({
 
           const rawLines = activeTemplate.replace(/\r\n/g, "\n").split("\n");
 
-          return rawLines.map((rawLine, idx) => {
-            const trimmed = rawLine.trim();
-            if (!trimmed) {
-              return null;
-            }
+          return rawLines
+            .map((line) => line.trim())
+            .filter((trimmed) => trimmed.length > 0)
+            .map((trimmed, idx) => {
+              const isNameLine =
+                trimmed === "{NAME}" || trimmed === "**{NAME}**";
+              const isStandaloneIntro =
+                trimmed.length <= 40 &&
+                /^this is to proudly certify/i.test(trimmed);
+              const isCongratsLine = /^we congratulate/i.test(trimmed);
 
-            const nextLine = rawLines[idx + 1];
-            const hasBlankAfter = nextLine !== undefined && nextLine.trim() === "";
-            const isLastNonEmpty = rawLines
-              .slice(idx + 1)
-              .every((l) => l.trim() === "");
+              const resolved = replacePlaceholders(trimmed, placeholderValues);
 
-            const isNameLine =
-              trimmed === "{NAME}" || trimmed === "**{NAME}**";
-            const isStandaloneIntro =
-              trimmed.length <= 40 && /^this is to proudly certify/i.test(trimmed);
-            const isCongratsLine = /^we congratulate/i.test(trimmed);
+              let fontSizeMm = 4.2 * scale;
+              let extraClass = "text-slate-900";
+              let lineHeightVal: number | undefined = calibration.lineHeight;
 
-            const resolved = replacePlaceholders(trimmed, placeholderValues);
+              if (isNameLine) {
+                fontSizeMm = 7.4 * scale;
+                extraClass = "font-bold text-slate-950 tracking-[0.03em]";
+                lineHeightVal = 1.2;
+              } else if (isStandaloneIntro) {
+                fontSizeMm = 4.2 * scale;
+                extraClass = "italic text-slate-800";
+              } else if (isCongratsLine) {
+                fontSizeMm = 4.2 * scale;
+                extraClass = "italic text-slate-800";
+              }
 
-            let fontSizeMm = 4.35 * scale;
-            let extraClass = "text-slate-900";
-            let marginBottomMm = hasBlankAfter ? 4.8 * scale : 3.6 * scale;
-            let lineHeightVal: number | undefined = undefined;
-
-            if (isNameLine) {
-              fontSizeMm = 7.4 * scale;
-              extraClass = "font-bold text-slate-950 tracking-[0.03em]";
-              lineHeightVal = 1.2;
-              marginBottomMm = hasBlankAfter ? 4.0 * scale : 2.5 * scale;
-            } else if (isStandaloneIntro) {
-              fontSizeMm = 4.2 * scale;
-              extraClass = "italic text-slate-800";
-              marginBottomMm = hasBlankAfter ? 3.8 * scale : 2.4 * scale;
-            } else if (isCongratsLine) {
-              fontSizeMm = 4.1 * scale;
-              extraClass = "italic text-slate-800";
-              marginBottomMm = hasBlankAfter ? 3.6 * scale : 2.6 * scale;
-            }
-
-            if (isLastNonEmpty) {
-              marginBottomMm = 0;
-            }
-
-            return (
-              <p
-                key={idx}
-                className={extraClass}
-                style={{
-                  fontSize: `${fontSizeMm}mm`,
-                  lineHeight: lineHeightVal,
-                  marginBottom: `${marginBottomMm}mm`,
-                }}
-              >
-                {renderBoldSegments(resolved)}
-              </p>
-            );
-          });
+              return (
+                <p
+                  key={idx}
+                  className={`${extraClass} m-0`}
+                  style={{
+                    fontSize: `${fontSizeMm}mm`,
+                    lineHeight: lineHeightVal,
+                    marginTop: 0,
+                    marginBottom: 0,
+                  }}
+                >
+                  {renderBoldSegments(resolved)}
+                </p>
+              );
+            });
         })()}
       </div>
     </div>

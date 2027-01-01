@@ -2,6 +2,7 @@ import {
   DEFAULT_CALIBRATION,
   DEFAULT_CERTIFICATE_TEMPLATES,
   STORAGE_KEYS,
+  migrateCalibration,
   normalizeCompetitionForCategory,
 } from "./constants";
 import type {
@@ -73,11 +74,7 @@ export function loadCalibration(): PrintCalibration {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.calibration);
     if (!raw) return { ...DEFAULT_CALIBRATION };
-    const parsed = JSON.parse(raw);
-    return {
-      ...DEFAULT_CALIBRATION,
-      ...parsed,
-    };
+    return migrateCalibration(JSON.parse(raw));
   } catch {
     return { ...DEFAULT_CALIBRATION };
   }
@@ -223,7 +220,7 @@ export function parseJsonBackup(text: string): {
 
   const calibration =
     parsed && typeof parsed.calibration === "object" && parsed.calibration !== null
-      ? { ...DEFAULT_CALIBRATION, ...parsed.calibration }
+      ? migrateCalibration(parsed.calibration)
       : undefined;
 
   const templates =

@@ -1,6 +1,7 @@
 import {
-  DEFAULT_CALIBRATION,
+  CALIBRATION_VERSION,
   DEFAULT_CERTIFICATE_TEMPLATES,
+  migrateCalibration,
   normalizeCompetitionForCategory,
 } from "./constants";
 import { createId } from "./storage";
@@ -55,10 +56,15 @@ export function normalizeParticipantData(
 
 export function normalizeCalibrationValue(raw: unknown): PrintCalibration | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  return {
-    ...DEFAULT_CALIBRATION,
-    ...(raw as Partial<PrintCalibration>),
-  };
+  return migrateCalibration(raw);
+}
+
+export function isCalibrationOutdated(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const version = Number(
+    (raw as Partial<PrintCalibration>).calibrationVersion ?? 1
+  );
+  return Number.isNaN(version) || version < CALIBRATION_VERSION;
 }
 
 export function normalizeTemplatesValue(raw: unknown): CertificateTemplates | undefined {
@@ -80,6 +86,7 @@ export interface RemoteSnapshot {
   ok: boolean;
   participants: Participant[];
   calibration?: PrintCalibration;
+  calibrationMigrated?: boolean;
   templates?: CertificateTemplates;
   error?: string;
 }
@@ -113,11 +120,13 @@ export async function fetchRemoteSnapshot(): Promise<RemoteSnapshot> {
     }
 
     let calibration: PrintCalibration | undefined;
+    let calibrationMigrated = false;
     let templates: CertificateTemplates | undefined;
 
     if (!settingsRes.error && Array.isArray(settingsRes.data)) {
       for (const row of settingsRes.data) {
         if (row.key === "calibration") {
+          calibrationMigrated = isCalibrationOutdated(row.value);
           calibration = normalizeCalibrationValue(row.value);
         } else if (row.key === "templates") {
           templates = normalizeTemplatesValue(row.value);
@@ -129,6 +138,7 @@ export async function fetchRemoteSnapshot(): Promise<RemoteSnapshot> {
       ok: true,
       participants,
       calibration,
+      calibrationMigrated,
       templates,
     };
   } catch (err) {

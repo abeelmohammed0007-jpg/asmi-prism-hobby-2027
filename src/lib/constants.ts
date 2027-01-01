@@ -100,18 +100,57 @@ export const POSITION_STYLES: Record<
   },
 };
 
+export const CALIBRATION_VERSION = 2;
+
 export const DEFAULT_CALIBRATION: PrintCalibration = {
-  topOffsetMm: 52,
-  leftOffsetMm: 30,
-  widthMm: 237,
+  calibrationVersion: CALIBRATION_VERSION,
+  topOffsetMm: 56,
+  leftOffsetMm: 44,
+  widthMm: 196,
   fontSizeScale: 100,
-  lineHeight: 1.55,
+  lineHeight: 1.45,
   textAlign: "center",
   fontFamily: "neulis",
   positionLabelStyle: "place",
   uppercaseFullText: false,
   guideOpacity: 45,
 };
+
+/**
+ * Ensures outdated saved calibration (calibrationVersion < 2) automatically
+ * upgrades to the compact default geometry while preserving font/style choices.
+ */
+export function migrateCalibration(raw: unknown): PrintCalibration {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_CALIBRATION };
+  }
+  const obj = raw as Partial<PrintCalibration>;
+  const version = Number(obj.calibrationVersion ?? 1);
+  if (Number.isNaN(version) || version < CALIBRATION_VERSION) {
+    return {
+      ...DEFAULT_CALIBRATION,
+      fontFamily: obj.fontFamily ?? DEFAULT_CALIBRATION.fontFamily,
+      textAlign: obj.textAlign ?? DEFAULT_CALIBRATION.textAlign,
+      positionLabelStyle:
+        obj.positionLabelStyle ?? DEFAULT_CALIBRATION.positionLabelStyle,
+      uppercaseFullText:
+        obj.uppercaseFullText ?? DEFAULT_CALIBRATION.uppercaseFullText,
+      guideOpacity: obj.guideOpacity ?? DEFAULT_CALIBRATION.guideOpacity,
+      fontSizeScale: obj.fontSizeScale ?? DEFAULT_CALIBRATION.fontSizeScale,
+      // Force compact balanced geometry for pre-printed A4 stationery
+      topOffsetMm: DEFAULT_CALIBRATION.topOffsetMm,
+      leftOffsetMm: DEFAULT_CALIBRATION.leftOffsetMm,
+      widthMm: DEFAULT_CALIBRATION.widthMm,
+      lineHeight: DEFAULT_CALIBRATION.lineHeight,
+      calibrationVersion: CALIBRATION_VERSION,
+    };
+  }
+  return {
+    ...DEFAULT_CALIBRATION,
+    ...obj,
+    calibrationVersion: CALIBRATION_VERSION,
+  };
+}
 
 export function isHobbyAllowedForCategory(category: Category): boolean {
   return category !== "Mentor";

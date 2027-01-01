@@ -133,9 +133,9 @@ export function PrismApp() {
     const localTpl = loadTemplates();
 
     if (stored === null) {
-      // First run: seed rich sample dataset locally when offline/empty
-      setParticipants(SAMPLE_PARTICIPANTS);
-      saveParticipants(SAMPLE_PARTICIPANTS);
+      // First run: start clean with no auto-seeded sample participants
+      setParticipants([]);
+      saveParticipants([]);
     } else {
       setParticipants(stored);
     }
@@ -168,7 +168,12 @@ export function PrismApp() {
         }
 
         if (snapshot.calibration) {
-          lastRemoteCalJsonRef.current = JSON.stringify(snapshot.calibration);
+          if (snapshot.calibrationMigrated) {
+            // Clear echo guard so the upgraded v2 calibration syncs back to Supabase
+            lastRemoteCalJsonRef.current = "";
+          } else {
+            lastRemoteCalJsonRef.current = JSON.stringify(snapshot.calibration);
+          }
           setCalibration(snapshot.calibration);
         }
 

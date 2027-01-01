@@ -475,16 +475,57 @@ export function ParticipantsTab({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-12 px-4 text-center">
-                    <p className="text-sm font-medium text-slate-600">
-                      No participants match the current filters.
-                    </p>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Add a participant, import an Excel/CSV sheet, or clear your filters.
-                    </p>
-                  </td>
-                </tr>
+                participants.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-16 px-6 text-center">
+                      <div className="mx-auto max-w-md flex flex-col items-center">
+                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 mb-4 border border-indigo-100">
+                          <Users className="h-7 w-7" />
+                        </div>
+                        <h3 className="text-base font-bold text-slate-900">
+                          Ready to get started — no participants yet
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">
+                          Import your Excel or CSV registration sheet (single or multi-sheet), or add cadets manually. You can also load demo records anytime from{" "}
+                          <span className="font-semibold text-slate-700">Backup / Data</span>.
+                        </p>
+                        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenImport(categoryFilter === "All" ? "Buds" : categoryFilter)
+                            }
+                            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 transition"
+                          >
+                            <Upload className="h-4 w-4" />
+                            Import Excel/CSV
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAddClick(categoryFilter === "All" ? "Buds" : categoryFilter)
+                            }
+                            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 shadow-sm transition"
+                          >
+                            <Plus className="h-4 w-4" />
+                            Add Participant
+                          </button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  <tr>
+                    <td colSpan={8} className="py-12 px-4 text-center">
+                      <p className="text-sm font-medium text-slate-600">
+                        No participants match the current filters.
+                      </p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Add a participant, import an Excel/CSV sheet, or clear your filters.
+                      </p>
+                    </td>
+                  </tr>
+                )
               ) : (
                 filtered.map((p) => {
                   const catStyle = CATEGORY_STYLES[p.category];
