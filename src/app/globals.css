@@ -109,6 +109,12 @@ input[type="range"] {
     break-after: auto !important;
   }
 
+  .certificate-print-page,
+  .certificate-print-page * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   .cert-guide-image,
   .cert-screen-only {
     display: none !important;

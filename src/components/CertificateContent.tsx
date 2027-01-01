@@ -56,7 +56,15 @@ function renderBoldSegments(text: string): React.ReactNode[] {
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={idx} className="font-bold text-slate-950">
+        <strong
+          key={idx}
+          className="font-bold"
+          style={{
+            color: "#233793",
+            WebkitPrintColorAdjust: "exact",
+            printColorAdjust: "exact",
+          }}
+        >
           {wrapNoBreakTokens(part.slice(2, -2), `b${idx}`)}
         </strong>
       );
@@ -117,7 +125,12 @@ export function CertificateContent({
   return (
     <div
       className="certificate-print-page relative bg-white overflow-hidden select-none"
-      style={{ width: "297mm", height: "210mm" }}
+      style={{
+        width: "297mm",
+        height: "210mm",
+        WebkitPrintColorAdjust: "exact",
+        printColorAdjust: "exact",
+      }}
     >
       {/* Screen-only Alignment Guide Image (NEVER prints) */}
       {showGuideImage && guideImageDataUrl && (
@@ -199,6 +212,8 @@ export function CertificateContent({
           overflowWrap: "normal",
           hyphens: "none",
           WebkitHyphens: "none",
+          WebkitPrintColorAdjust: "exact",
+          printColorAdjust: "exact",
           ...(inlineFontFamily ? { fontFamily: inlineFontFamily } : {}),
         }}
       >
@@ -242,7 +257,7 @@ export function CertificateContent({
 
               if (isNameLine) {
                 fontSizeValue = `${7.4 * scale}mm`;
-                extraClass = "font-bold text-slate-950 tracking-[0.03em]";
+                extraClass = "font-bold tracking-[0.03em]";
                 lineHeightVal = 1.2;
                 textWrapVal = undefined;
               } else if (isStandaloneIntro) {
@@ -271,6 +286,9 @@ export function CertificateContent({
                     overflowWrap: "normal",
                     hyphens: "none",
                     WebkitHyphens: "none",
+                    WebkitPrintColorAdjust: "exact",
+                    printColorAdjust: "exact",
+                    ...(isNameLine ? { color: "#233793" } : {}),
                   }}
                 >
                   {renderBoldSegments(resolved)}
