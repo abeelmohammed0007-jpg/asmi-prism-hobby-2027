@@ -234,7 +234,7 @@ export function CertificateContent({
 
               const resolved = replacePlaceholders(trimmed, placeholderValues);
 
-              let fontSizeMm = 4.2 * scale;
+              let fontSizeMm = 3.95 * scale;
               let extraClass = "text-slate-900";
               let lineHeightVal: number | undefined = calibration.lineHeight;
 
@@ -243,11 +243,15 @@ export function CertificateContent({
                 extraClass = "font-bold text-slate-950 tracking-[0.03em]";
                 lineHeightVal = 1.2;
               } else if (isStandaloneIntro) {
-                fontSizeMm = 4.2 * scale;
+                fontSizeMm = 4.0 * scale;
                 extraClass = "italic text-slate-800";
               } else if (isCongratsLine) {
-                fontSizeMm = 4.2 * scale;
-                extraClass = "italic text-slate-800";
+                // Keep the closing sentence cleanly on a single line inside the border box
+                const usableWidthMm = Math.max(80, calibration.widthMm - 6);
+                const maxSingleLineMm = usableWidthMm / Math.max(1, resolved.length * 0.54);
+                fontSizeMm = Math.max(2.6, Math.min(3.55 * scale, maxSingleLineMm));
+                extraClass = "italic text-slate-800 whitespace-nowrap";
+                lineHeightVal = 1.35;
               }
 
               return (
