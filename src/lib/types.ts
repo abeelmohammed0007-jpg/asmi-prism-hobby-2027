@@ -87,6 +87,7 @@ export interface ColumnMapping {
   name: string;
   institution: string;
   unitNumber: string;
+  category: string;
   competition: string;
   hobbyArea: string;
   marks: string;

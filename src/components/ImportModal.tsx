@@ -51,6 +51,7 @@ const EMPTY_MAPPING: ColumnMapping = {
   name: "",
   institution: "",
   unitNumber: "",
+  category: "",
   competition: "",
   hobbyArea: "",
   marks: "",
@@ -520,16 +521,17 @@ export function ImportModal({
                 <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700 mb-3">
                   Column Mapping (Auto-Detected from &ldquo;{activeSheet.name}&rdquo;)
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {(
                     [
-                      { key: "chestNumber", label: "Chest No. / Reg No." },
+                      { key: "chestNumber", label: "Chest No." },
                       { key: "name", label: "Name of the Cadet *", required: true },
-                      { key: "institution", label: "Institution" },
-                      { key: "unitNumber", label: "Prism Unit Number" },
+                      { key: "institution", label: "Name of the Institution" },
+                      { key: "unitNumber", label: "Prism Unit No." },
+                      { key: "category", label: "Category (optional)" },
                       { key: "competition", label: "Competition (optional)" },
                       { key: "hobbyArea", label: "Hobby Area (optional)" },
-                      { key: "marks", label: "Marks / 100 (optional)" },
+                      { key: "marks", label: "Marks (optional)" },
                     ] as const
                   ).map((field) => (
                     <div key={field.key}>
