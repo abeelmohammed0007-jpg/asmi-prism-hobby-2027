@@ -3,6 +3,7 @@ import {
   DEFAULT_CERTIFICATE_TEMPLATES,
   STORAGE_KEYS,
   migrateCalibration,
+  migrateTemplates,
   normalizeCompetitionForCategory,
 } from "./constants";
 import type {
@@ -97,17 +98,7 @@ export function loadTemplates(): CertificateTemplates {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.templates);
     if (!raw) return { ...DEFAULT_CERTIFICATE_TEMPLATES };
-    const parsed = JSON.parse(raw);
-    return {
-      hobby:
-        typeof parsed?.hobby === "string"
-          ? parsed.hobby
-          : DEFAULT_CERTIFICATE_TEMPLATES.hobby,
-      chess:
-        typeof parsed?.chess === "string"
-          ? parsed.chess
-          : DEFAULT_CERTIFICATE_TEMPLATES.chess,
-    };
+    return migrateTemplates(JSON.parse(raw));
   } catch {
     return { ...DEFAULT_CERTIFICATE_TEMPLATES };
   }
@@ -225,16 +216,7 @@ export function parseJsonBackup(text: string): {
 
   const templates =
     parsed && typeof parsed.templates === "object" && parsed.templates !== null
-      ? {
-          hobby:
-            typeof parsed.templates.hobby === "string"
-              ? parsed.templates.hobby
-              : DEFAULT_CERTIFICATE_TEMPLATES.hobby,
-          chess:
-            typeof parsed.templates.chess === "string"
-              ? parsed.templates.chess
-              : DEFAULT_CERTIFICATE_TEMPLATES.chess,
-        }
+      ? migrateTemplates(parsed.templates)
       : undefined;
 
   return { participants, calibration, templates };

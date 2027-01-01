@@ -1,8 +1,9 @@
 import {
   CALIBRATION_VERSION,
-  DEFAULT_CERTIFICATE_TEMPLATES,
   migrateCalibration,
+  migrateTemplates,
   normalizeCompetitionForCategory,
+  upgradeChessTemplateHighlight,
 } from "./constants";
 import { createId } from "./storage";
 import { getSupabaseClient } from "./supabase";
@@ -69,17 +70,16 @@ export function isCalibrationOutdated(raw: unknown): boolean {
 
 export function normalizeTemplatesValue(raw: unknown): CertificateTemplates | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const obj = raw as Record<string, unknown>;
-  return {
-    hobby:
-      typeof obj.hobby === "string"
-        ? obj.hobby
-        : DEFAULT_CERTIFICATE_TEMPLATES.hobby,
-    chess:
-      typeof obj.chess === "string"
-        ? obj.chess
-        : DEFAULT_CERTIFICATE_TEMPLATES.chess,
-  };
+  return migrateTemplates(raw);
+}
+
+export function isChessTemplateOutdated(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const chess = (raw as Record<string, unknown>).chess;
+  return (
+    typeof chess === "string" &&
+    upgradeChessTemplateHighlight(chess) !== chess
+  );
 }
 
 export interface RemoteSnapshot {
@@ -88,6 +88,7 @@ export interface RemoteSnapshot {
   calibration?: PrintCalibration;
   calibrationMigrated?: boolean;
   templates?: CertificateTemplates;
+  templatesMigrated?: boolean;
   error?: string;
 }
 
@@ -127,6 +128,7 @@ export async function fetchRemoteSnapshot(): Promise<RemoteSnapshot> {
     let calibration: PrintCalibration | undefined;
     let calibrationMigrated = false;
     let templates: CertificateTemplates | undefined;
+    let templatesMigrated = false;
 
     if (!settingsRes.error && Array.isArray(settingsRes.data)) {
       for (const row of settingsRes.data) {
@@ -134,6 +136,7 @@ export async function fetchRemoteSnapshot(): Promise<RemoteSnapshot> {
           calibrationMigrated = isCalibrationOutdated(row.value);
           calibration = normalizeCalibrationValue(row.value);
         } else if (row.key === "templates") {
+          templatesMigrated = isChessTemplateOutdated(row.value);
           templates = normalizeTemplatesValue(row.value);
         }
       }
@@ -145,6 +148,7 @@ export async function fetchRemoteSnapshot(): Promise<RemoteSnapshot> {
       calibration,
       calibrationMigrated,
       templates,
+      templatesMigrated,
     };
   } catch (err) {
     console.error("[Supabase Sync] Unexpected error loading snapshot:", err);

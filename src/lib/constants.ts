@@ -187,8 +187,38 @@ export const DEFAULT_CERTIFICATE_TEMPLATES: CertificateTemplates = {
   hobby:
     "This is to proudly certify that **{NAME}** of **{INSTITUTION}** Prism Unit **{UNIT}** has secured **{POSITION}** in the **{HOBBY_AREA}** under the **{CATEGORY}** category in the **PRISM CADET HOBBY CHALLENGE**, held on **02 JANUARY 2027** at Govt UP School, Thiruvannur, Kozhikode. This achievement reflects the cadet's creativity, dedication, enthusiasm and commitment to nurturing personal talents and exploring new horizons.\nWe congratulate the cadet and wish continued success in the journey of learning and discovery.",
   chess:
-    "This is to proudly certify that **{NAME}** of **{INSTITUTION}** Prism Unit **{UNIT}** has secured **{POSITION}** in the Chess Tournament for Cadets under the **{CATEGORY}** category, held on **02 JANUARY 2027** at Govt UP School, Thiruvannur, Kozhikode, as part of **PRISM CADET HOBBY CHALLENGE 2027**. This achievement reflects the cadet's creativity, dedication, enthusiasm and commitment to nurturing personal talents and exploring new horizons.\nWe congratulate the cadet and wish continued success in the journey of learning and discovery.",
+    "This is to proudly certify that **{NAME}** of **{INSTITUTION}** Prism Unit **{UNIT}** has secured **{POSITION}** in the **CHESS TOURNAMENT** for Cadets under the **{CATEGORY}** category, held on **02 JANUARY 2027** at Govt UP School, Thiruvannur, Kozhikode, as part of **PRISM CADET HOBBY CHALLENGE 2027**. This achievement reflects the cadet's creativity, dedication, enthusiasm and commitment to nurturing personal talents and exploring new horizons.\nWe congratulate the cadet and wish continued success in the journey of learning and discovery.",
 };
+
+/**
+ * Upgrades any saved Chess template where "Chess Tournament" is not yet
+ * wrapped as "**CHESS TOURNAMENT**" so it renders bold in royal blue (#233793).
+ */
+export function upgradeChessTemplateHighlight(chessText: string): string {
+  return chessText.replace(
+    /(?<!\*\*)Chess Tournament(?!\*\*)/gi,
+    "**CHESS TOURNAMENT**"
+  );
+}
+
+export function migrateTemplates(raw: unknown): CertificateTemplates {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_CERTIFICATE_TEMPLATES };
+  }
+  const obj = raw as Record<string, unknown>;
+  const hobby =
+    typeof obj.hobby === "string"
+      ? obj.hobby
+      : DEFAULT_CERTIFICATE_TEMPLATES.hobby;
+  const chessRaw =
+    typeof obj.chess === "string"
+      ? obj.chess
+      : DEFAULT_CERTIFICATE_TEMPLATES.chess;
+  return {
+    hobby,
+    chess: upgradeChessTemplateHighlight(chessRaw),
+  };
+}
 
 export const CERTIFICATE_PLACEHOLDERS = [
   "{NAME}",

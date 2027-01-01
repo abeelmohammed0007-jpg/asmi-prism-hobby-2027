@@ -184,7 +184,12 @@ export function PrismApp() {
         }
 
         if (snapshot.templates) {
-          lastRemoteTplJsonRef.current = JSON.stringify(snapshot.templates);
+          if (snapshot.templatesMigrated) {
+            // Clear echo guard so the upgraded **CHESS TOURNAMENT** template syncs back to Supabase
+            lastRemoteTplJsonRef.current = "";
+          } else {
+            lastRemoteTplJsonRef.current = JSON.stringify(snapshot.templates);
+          }
           setTemplates(snapshot.templates);
         }
       } else {
